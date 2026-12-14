@@ -32,6 +32,7 @@ mod shared;
 mod spectrum;
 mod sps;
 mod stream;
+mod transfer;
 mod tray;
 mod ui;
 mod updater;

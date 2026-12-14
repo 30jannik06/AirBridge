@@ -4,6 +4,14 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), versions follow
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
+### Added
+- **File transfer iPhone → PC:** new "Dateien" tab. Switch receiving on, scan the QR code with the iPhone camera and send
+  photos or files through Safari (no app needed). They are saved to `Downloads\AirBridge`, existing files are never overwritten.
+- Receiving is off by default, every new device has to be accepted on the PC, and it switches itself off after 10 minutes
+  without activity. The connection is not encrypted, see SECURITY.md.
+
 ## [0.4.0] - 2026-10-23
 
 ### Added

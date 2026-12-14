@@ -23,7 +23,7 @@ Du spiegelst dein iPhone über Kontrollzentrum → Bildschirmsynchronisierung au
 
 ## Status
 
-Getestet mit einem iPhone unter Windows 11. Funktioniert: Erkennung, Pairing, Bild, Musik, Drehen, Vollbild, Einstellungen, Tray. Ton beim Spiegeln gibt es in selbst gebauten Versionen.
+Getestet mit einem iPhone unter Windows 11. Funktioniert: Erkennung, Pairing, Bild, Musik, Drehen, Vollbild, Einstellungen, Tray, Dateien vom iPhone empfangen. Ton beim Spiegeln gibt es in selbst gebauten Versionen.
 
 Bekannte Einschränkungen:
 
@@ -59,6 +59,13 @@ Download auf der [Releases](https://github.com/30jannik06/AirBridge/releases)-Se
 | `Esc` | Vollbild verlassen |
 | Fenster schließen | Beenden |
 
+### Dateien vom iPhone senden
+
+Reiter **Dateien** öffnen, *Empfang einschalten* klicken, den QR-Code mit der iPhone-Kamera scannen und in Safari Fotos
+oder Dateien wählen. Das Gerät einmal am PC annehmen. Die Dateien landen in `Downloads\AirBridge`. Beim Senden den
+iPhone-Bildschirm anlassen und Safari offen halten. Nur im eigenen Netzwerk benutzen: Die Übertragung ist
+**nicht verschlüsselt** (einfaches HTTP auf Port 7200).
+
 ### Updates
 
 AirBridge kann dir melden, wenn eine neue Version erschienen ist (standardmäßig aus, siehe *Sicherheit und Datenschutz*).
@@ -74,7 +81,7 @@ Erlaubt das iPhone Fernsteuerung, funktionieren auch Play/Pause/Zurück/Weiter; 
 
 ### Einstellungen
 
-Das linke Panel hat drei Reiter: **Status** (Verbindung, Adresse, Auflösung, Verzögerung), **Einstellungen** und **Log**.
+Das linke Panel hat vier Reiter: **Status** (Verbindung, Adresse, Auflösung, Verzögerung), **Dateien** (Dateiübertragung), **Einstellungen** und **Log**.
 In den *Einstellungen* änderst du den Gerätenamen auf dem iPhone, hältst das Fenster im Vordergrund, startest
 automatisch im Vollbild, startest mit Windows (im Tray), lässt AirBridge beim Schließen im Tray weiterlaufen und
 verlangst eine Bestätigung, bevor sich ein neues Gerät verbinden darf („Zulassen / Immer / Ablehnen“). Die Werte liegen in
@@ -97,6 +104,7 @@ Die Regel erlaubt **eingehende** Verbindungen nur in privaten und Domänen-Netzw
 |---|---|---|
 | 5353 | UDP | mDNS/Bonjour: macht AirBridge sichtbar |
 | 7000 | TCP | RTSP/HTTP: Pairing, FairPlay, Verbindungsaufbau |
+| 7200 | TCP | Dateiübertragung (nur solange eingeschaltet) |
 | 7100 | TCP | Video-Datenstrom |
 | dynamisch | UDP | Zeitabgleich (NTP) und Ton |
 
@@ -121,6 +129,7 @@ Voraussetzungen und Hinweise zu Virenscanner/EDR: [docs/BUILDING.md](docs/BUILDI
 ## Sicherheit und Datenschutz
 
 - AirBridge hört im lokalen Netzwerk und hat **keine PIN/kein Passwort**: Jedes Gerät im selben Netzwerk kann sich verbinden. Nur in vertrauenswürdigen Netzwerken betreiben.
+- Die Dateiübertragung (aus, bis du sie einschaltest) nutzt **unverschlüsseltes HTTP**: Wer den Netzwerkverkehr mitlesen kann, sieht Dateien und Link. Jedes Gerät muss am PC angenommen werden.
 - Standardmäßig verbindet sich AirBridge nie mit dem Internet. Einzige Ausnahme ist der optionale Update-Check („Beim Start nach Updates suchen“, standardmäßig aus, oder der Knopf „Jetzt nach Updates suchen“): Er schickt eine normale HTTPS-Anfrage an die GitHub-API und überträgt keine Daten über dich.
 - Der private Schlüssel (`airbridge_key.bin`) liegt in `%APPDATA%\AirBridge` (installiert) bzw. neben der Exe (portabel). Nicht weitergeben.
 

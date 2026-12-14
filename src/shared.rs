@@ -24,6 +24,14 @@ pub struct Pending {
     reply: Sender<Decision>,
 }
 
+/// A phone wants to send files (see `transfer.rs`).
+pub struct PendingUpload {
+    pub ip: String,
+    pub name: String,
+    pub size: u64,
+    reply: Sender<bool>,
+}
+
 /// Commands from the interface to the network thread.
 pub enum NetCmd {
     Rename(String),
@@ -34,6 +42,7 @@ pub struct Shared {
     pub log: VecDeque<String>,
     pub device: Option<String>, // name of the iPhone that connected last
     pub pending: Option<Pending>,
+    pub pending_upload: Option<PendingUpload>,
     pub device_id: String,
     pub ip: String,
     pub latency_ms: f32,
@@ -52,6 +61,7 @@ fn cell() -> &'static Mutex<Shared> {
             log: VecDeque::new(),
             device: None,
             pending: None,
+            pending_upload: None,
             device_id: String::new(),
             ip: String::new(),
             latency_ms: 0.0,
@@ -206,6 +216,46 @@ pub fn answer(decision: Decision) {
         }
     }
     let _ = p.reply.send(decision);
+}
+
+/// Called by the file server before the first file of a device. Blocks until the user decided.
+/// Unlike mirroring this ALWAYS asks, independent of the settings. `None`: nobody answered in time.
+pub fn approve_upload(ip: &str, name: &str, size: u64) -> Option<bool> {
+    let (tx, rx) = mpsc::channel();
+    let busy = with(|s| {
+        if s.pending_upload.is_some() {
+            return true;
+        }
+        s.pending_upload = Some(PendingUpload {
+            ip: ip.to_string(),
+            name: name.to_string(),
+            size,
+            reply: tx,
+        });
+        false
+    });
+    if busy {
+        return None;
+    }
+    wake();
+    let answer = rx.recv_timeout(APPROVAL_TIMEOUT).ok();
+    with(|s| s.pending_upload = None);
+    log(format!(
+        "[Dateien] {ip} möchte senden: {}",
+        match answer {
+            Some(true) => "angenommen",
+            Some(false) => "abgelehnt",
+            None => "keine Antwort",
+        }
+    ));
+    answer
+}
+
+/// The interface's answer to a waiting upload request.
+pub fn answer_upload(allow: bool) {
+    if let Some(p) = with(|s| s.pending_upload.take()) {
+        let _ = p.reply.send(allow);
+    }
 }
 
 /// The local IPv4 address preferred by the operating system (nothing is sent in the process).

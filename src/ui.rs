@@ -6,6 +6,7 @@ use crate::identity;
 use crate::settings::Settings;
 use crate::shared::{self, Decision};
 use crate::spectrum;
+use crate::transfer;
 use crate::tray::{self, Tray, TrayAction};
 use crate::updater::{self, UpdateState};
 use crate::{config, platform};
@@ -22,6 +23,7 @@ const HOME_SIZE: [f32; 2] = [780.0, 640.0]; // window size without a picture: pa
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
     Status,
+    Files,
     Settings,
     Log,
 }
@@ -44,6 +46,8 @@ pub struct App {
     cover: Option<TextureHandle>,
     cover_gen: u64,
     bars: [f32; spectrum::BANDS],
+    transfer: Option<transfer::Server>, // runs only while switched on in the "Dateien" tab
+    transfer_error: Option<String>,
 }
 
 /// Starts the interface. Blocks until the program ends.
@@ -100,6 +104,8 @@ pub fn run(latest: Latest, start_hidden: bool) -> eframe::Result {
                 cover: None,
                 cover_gen: 0,
                 bars: [0.0; spectrum::BANDS],
+                transfer: None,
+                transfer_error: None,
             }))
         }),
     )
@@ -170,8 +176,12 @@ impl eframe::App for App {
         }
 
         // A connection request has to become visible even if the window sits in the tray.
-        if shared::with(|s| s.pending.is_some()) {
+        if shared::with(|s| s.pending.is_some() || s.pending_upload.is_some()) {
             show_window(ctx);
+        }
+        // The file server switched itself off after being idle.
+        if self.transfer.as_ref().is_some_and(|t| !t.is_running()) {
+            self.transfer = None;
         }
     }
 
@@ -224,7 +234,16 @@ impl eframe::App for App {
 
         self.overlay(&ctx);
         self.approval_dialog(&ctx);
+        upload_dialog(&ctx);
 
+        if self.show_panel
+            && self
+                .transfer
+                .as_ref()
+                .is_some_and(|t| t.progress().is_some())
+        {
+            ctx.request_repaint_after(Duration::from_millis(200)); // upload progress bar
+        }
         if self.connected {
             ctx.request_repaint_after(Duration::from_millis(500)); // so the buttons can fade out again
         } else if shared::audio_recent() {
@@ -373,6 +392,7 @@ impl App {
         });
         ui.horizontal(|ui| {
             ui.selectable_value(&mut self.tab, Tab::Status, "Status");
+            ui.selectable_value(&mut self.tab, Tab::Files, "Dateien");
             ui.selectable_value(&mut self.tab, Tab::Settings, "Einstellungen");
             ui.selectable_value(&mut self.tab, Tab::Log, "Log");
         });
@@ -382,6 +402,7 @@ impl App {
             .auto_shrink([false, false])
             .show(ui, |ui| match self.tab {
                 Tab::Status => self.status_tab(ui),
+                Tab::Files => self.files_tab(ui),
                 Tab::Settings => self.settings_tab(ui),
                 Tab::Log => log_tab(ui),
             });
@@ -495,6 +516,97 @@ impl App {
         ui.label(format!("4. „{name}“ auswählen"));
         ui.add_space(6.0);
         ui.label(RichText::new("Tipp: F11 oder Doppelklick auf das Bild = Vollbild").weak());
+    }
+
+    fn files_tab(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("Dateien vom iPhone empfangen").strong());
+        let Some(server) = &self.transfer else {
+            ui.label("Das iPhone scannt einen QR-Code und schickt Fotos oder Dateien über Safari. Ohne App.");
+            if ui.button("Empfang einschalten").clicked() {
+                self.start_transfer();
+            }
+            if let Some(e) = &self.transfer_error {
+                ui.colored_label(Color32::LIGHT_RED, e);
+            }
+            ui.add_space(6.0);
+            ui.label(
+                RichText::new(
+                    "Nur im eigenen Netzwerk benutzen: die Übertragung ist nicht verschlüsselt. \
+                     Nach 10 Minuten ohne Aktivität schaltet sich der Empfang aus.",
+                )
+                .weak()
+                .small(),
+            );
+            return;
+        };
+
+        let url = format!(
+            "http://{}:{}/{}",
+            shared::local_ip(),
+            server.port(),
+            server.token()
+        );
+        ui.label("Mit der iPhone-Kamera scannen:");
+        qr_code(ui, &url);
+        ui.label(RichText::new(&url).monospace().small());
+        let mut stop = false;
+        ui.horizontal(|ui| {
+            if ui.button("Link kopieren").clicked() {
+                ui.ctx().copy_text(url.clone());
+            }
+            if ui.button("Ordner öffnen").clicked() {
+                let _ = std::process::Command::new("explorer")
+                    .arg(server.dir())
+                    .spawn();
+            }
+            stop = ui.button("Ausschalten").clicked();
+        });
+
+        if let Some(p) = server.progress() {
+            ui.add_space(8.0);
+            ui.label(&p.name);
+            let part = p.done as f32 / p.total.max(1) as f32;
+            ui.add(egui::ProgressBar::new(part).text(format!(
+                "{} von {}",
+                transfer::human_size(p.done),
+                transfer::human_size(p.total)
+            )));
+        }
+        let received = server.received();
+        if !received.is_empty() {
+            ui.add_space(8.0);
+            ui.label(RichText::new("Empfangen").strong());
+            for (name, size) in received.iter().rev() {
+                ui.label(format!("{name}  ({})", transfer::human_size(*size)));
+            }
+        }
+        if stop {
+            shared::answer_upload(false);
+            self.transfer = None;
+        }
+    }
+
+    fn start_transfer(&mut self) {
+        let server = transfer::default_dir().and_then(|dir| {
+            transfer::Server::start(transfer::Config {
+                bind: ([0, 0, 0, 0], transfer::PORT).into(),
+                dir,
+                idle: transfer::IDLE_TIMEOUT,
+                max_file: transfer::MAX_FILE,
+                approve: Box::new(|ip, name, size| {
+                    shared::approve_upload(&ip.to_string(), name, size)
+                }),
+                changed: Box::new(shared::wake),
+            })
+        });
+        match server {
+            Ok(server) => {
+                log!("[Dateien] Empfang eingeschaltet (Port {})", server.port());
+                self.transfer = Some(server);
+                self.transfer_error = None;
+            }
+            Err(e) => self.transfer_error = Some(format!("{e:#}")),
+        }
     }
 
     fn settings_tab(&mut self, ui: &mut egui::Ui) {
@@ -648,6 +760,64 @@ impl App {
             ctx.send_viewport_cmd(ViewportCommand::WindowLevel(level));
         }
         shared::apply_settings(self.edit.clone());
+    }
+}
+
+/// Asked before the first file of a device is written to disk.
+fn upload_dialog(ctx: &egui::Context) {
+    let pending = shared::with(|s| {
+        s.pending_upload
+            .as_ref()
+            .map(|p| (p.ip.clone(), p.name.clone(), p.size))
+    });
+    let Some((ip, name, size)) = pending else {
+        return;
+    };
+    egui::Modal::new(egui::Id::NULL.with("upload")).show(ctx, |ui| {
+        ui.set_width(330.0);
+        ui.heading("Dateien annehmen?");
+        ui.label(format!(
+            "Das Gerät {ip} möchte Dateien senden, zuerst „{name}“ ({}).",
+            transfer::human_size(size)
+        ));
+        ui.label(
+            RichText::new("Gilt für dieses Gerät, bis der Empfang ausgeschaltet wird.")
+                .weak()
+                .small(),
+        );
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if ui.button("Annehmen").clicked() {
+                shared::answer_upload(true);
+            }
+            if ui.button("Ablehnen").clicked() {
+                shared::answer_upload(false);
+            }
+        });
+    });
+}
+
+/// Draws the link as a QR code: always dark on white with a margin, otherwise cameras cannot read it.
+fn qr_code(ui: &mut egui::Ui, text: &str) {
+    use qrcodegen::{QrCode, QrCodeEcc};
+    let Ok(code) = QrCode::encode_text(text, QrCodeEcc::Medium) else {
+        return;
+    };
+    let side = ui.available_width().min(250.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 6.0, Color32::WHITE);
+    let quiet = 4; // modules of white margin on every side
+    let module = side / (code.size() + 2 * quiet) as f32;
+    for y in 0..code.size() {
+        for x in 0..code.size() {
+            if code.get_module(x, y) {
+                let min =
+                    rect.min + egui::vec2((x + quiet) as f32 * module, (y + quiet) as f32 * module);
+                // slightly larger than a module, so no hairlines appear between neighbours
+                let cell = egui::Rect::from_min_size(min, egui::Vec2::splat(module + 0.3));
+                ui.painter().rect_filled(cell, 0.0, Color32::BLACK);
+            }
+        }
     }
 }
 

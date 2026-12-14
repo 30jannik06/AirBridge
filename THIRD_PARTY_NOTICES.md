@@ -37,6 +37,7 @@ Der Rust-Wrapper `fdk-aac` selbst steht unter MIT, der Codec dahinter unter der 
 | mdns-sd | 0.21.6 | Apache-2.0 OR MIT |
 | plist | 1.10.3 | MIT |
 | serde / serde_json | 1.0 | MIT OR Apache-2.0 |
+| qrcodegen | 1.8.0 | MIT |
 | sha2 | 0.11.1 | MIT OR Apache-2.0 |
 | tray-icon | 0.26.1 | MIT OR Apache-2.0 |
 | windows | 0.62.2 | MIT OR Apache-2.0 |

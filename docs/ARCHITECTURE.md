@@ -20,6 +20,7 @@ iPhone ──RTSP SET_PARAMETER─▶ music ─▶ ui                    title, 
 | mirror | Accepts the video TCP connection on port 7100, decrypts, forwards NAL units. |
 | decoder | Receives NAL units over a bounded channel, decodes via Media Foundation, publishes the newest frame. |
 | ntp | Sends NTP requests to the iPhone's timing port while a session is alive. |
+| file transfer | (only while switched on) accept loop on port 7200, one thread per connection, streams uploads to disk. |
 | audio / playback | (feature `audio`) receives RTP, decrypts, decodes (ALAC, or AAC-ELD with `nonfree-audio`), resamples, plays via cpal. |
 
 The decoder publishes into a single-slot `Latest` mailbox and wakes the window through the egui context (`shared::wake`).
@@ -40,7 +41,8 @@ If the window is slow, frames are dropped instead of queued: latency stays low.
 | `mirror.rs` | Video channel: 128-byte header, AES-CTR, AVCC → Annex B |
 | `sps.rs` | Rewrites the SPS so the decoder does not buffer frames |
 | `decoder.rs` | Media Foundation H.264 decoder, NV12 → RGB |
-| `ui.rs` | egui interface: video view, side panel (status, settings, log), approval dialog, fullscreen |
+| `ui.rs` | egui interface: video view, side panel (status, files, settings, log), approval dialogs, QR code, fullscreen |
+| `transfer.rs` | File transfer iPhone → PC: small HTTP server (token, approval, `.part` file then rename) and the upload page |
 | `tray.rs` | Tray icon and menu (tray-icon) |
 | `settings.rs` | `settings.json`: name, window and system options, trusted devices |
 | `shared.rs` | Global state shared by network threads and UI: log, settings, pending approval |

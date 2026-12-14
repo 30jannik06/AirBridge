@@ -23,7 +23,7 @@ Mirror your iPhone from Control Center → Screen Mirroring to a Windows PC. No 
 
 ## Status
 
-Tested with an iPhone on Windows 11. Working: discovery, pairing, video, music, rotation, fullscreen, settings, tray. Sound while mirroring works in self-built versions.
+Tested with an iPhone on Windows 11. Working: discovery, pairing, video, music, rotation, fullscreen, settings, tray, file transfer from the iPhone. Sound while mirroring works in self-built versions.
 
 Known limitations:
 
@@ -61,6 +61,12 @@ Download from the [Releases](https://github.com/30jannik06/AirBridge/releases) p
 
 The window follows the picture size (e.g. when you rotate the phone).
 
+### Send files from the iPhone
+
+Open the **Dateien** tab, click *Empfang einschalten*, scan the QR code with the iPhone camera and pick photos or files in
+Safari. Accept the device once on the PC. Files land in `Downloads\AirBridge`. Keep the iPhone screen on and Safari open
+while sending. Use it only on your own network: the transfer is **not encrypted** (plain HTTP on port 7200).
+
 ### Updates
 
 AirBridge can tell you when a new version is out (off by default, see *Security and privacy*). It only points you to the
@@ -75,7 +81,7 @@ control, the play/pause/previous/next buttons work too; otherwise control the mu
 
 ### Settings
 
-The left panel has three tabs: **Status** (connection, address, resolution, latency), **Settings** and **Log**.
+The left panel has four tabs: **Status** (connection, address, resolution, latency), **Dateien** (file transfer), **Settings** and **Log**.
 In *Settings* you can change the device name shown on the iPhone, keep the window on top, go fullscreen automatically,
 start with Windows (in the tray), keep running in the tray when the window is closed, check for updates, and require a confirmation before
 a new device may connect ("Allow once / Always / Deny"). Settings are stored in `settings.json` next to the key file.
@@ -98,6 +104,7 @@ The rule allows **inbound** connections for AirBridge on private and domain netw
 |---|---|---|
 | 5353 | UDP | mDNS / Bonjour: makes AirBridge visible |
 | 7000 | TCP | RTSP/HTTP: pairing, FairPlay, session setup |
+| 7200 | TCP | File transfer (only while switched on) |
 | 7100 | TCP | Video stream |
 | dynamic | UDP | Time sync (NTP) and audio |
 
@@ -122,6 +129,7 @@ Prerequisites and EDR/antivirus hints: [docs/BUILDING.md](docs/BUILDING.md).
 ## Security and privacy
 
 - AirBridge listens on the local network and has **no PIN or password**: any device on the same network can connect. Use it on networks you trust.
+- File transfer (off until you switch it on) uses **unencrypted HTTP**: someone who can read the network traffic sees the files and the link. Each device must be accepted on the PC.
 - By default it never contacts the internet. The only exception is the optional update check (Settings → "Check for updates at startup" is off by default, or the button "Jetzt nach Updates suchen"): it sends one normal HTTPS request to the GitHub API and sends no data about you.
 - The receiver's private key (`airbridge_key.bin`) lives in `%APPDATA%\AirBridge` (installed) or next to the exe (portable). Do not share it.
 
